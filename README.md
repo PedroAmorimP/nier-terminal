@@ -103,9 +103,11 @@ From the repository directory, using the same `kitty_dir` as above. These comman
 ```sh
 mkdir -p "$kitty_dir/shaders"
 backup "$kitty_dir/yorha-input.conf" "$kitty_dir/shaders/yorha-input.pipeline" \
-  "$kitty_dir/shaders/yorha-input.slang" "$kitty_dir/shaders/yorha-panel-mask.slang"
+  "$kitty_dir/shaders/yorha-input.slang" "$kitty_dir/shaders/yorha-panel-mask.slang" \
+  "$kitty_dir/shaders/yorha-user-mask.slang"
 cp kitty/yorha-input.conf "$kitty_dir/"
-cp kitty/shaders/yorha-input.pipeline kitty/shaders/yorha-input.slang kitty/shaders/yorha-panel-mask.slang "$kitty_dir/shaders/"
+cp kitty/shaders/yorha-input.pipeline kitty/shaders/yorha-input.slang \
+  kitty/shaders/yorha-panel-mask.slang kitty/shaders/yorha-user-mask.slang "$kitty_dir/shaders/"
 ```
 
 After copying the shader files, the animated version uses these two includes in `kitty.conf`, in this order:
@@ -117,21 +119,22 @@ include yorha-input.conf
 
 Reload with **Ctrl+Shift+F5**. The pipeline requests a frame every 50 ms (20 fps) and keeps the treatment visible across focus changes. Remove the include and reload to disable it. If you already use `custom_shaders`, combine shader names in one setting; later settings replace earlier ones.
 
-The shared shader recognizes three input styles inside the active pane:
+The shared shader recognizes four input styles inside the active pane:
 
 - **Colored panels**, such as the Codex reference's **`#302d2a`** background.
 - **Neutral ruled panels**, such as the supplied Claude reference: the terminal background between two long neutral gray horizontal lines near the bottom of the pane.
 - **Tinted ruled panels**, as the pi TUI draws them: the same rule pair in the application's own border color, which here shifts with its mode (violet at higher thinking levels, green in bash mode). Both rules must share one color.
+- **User message panels**, such as the supplied pi theme's `#3f2e1c` `userMessageBg` fill: the block keeps its own color, receives a gentler amber wave and particle drift, and has its corners rounded as one panel even when the message wraps over multiple lines. Update `USER_RGB` in both shader files when changing that theme token.
 
 With the supplied pi theme, higher thinking levels use amber instead of violet. Claude Code can also use colored prompt borders, which are handled by the tinted-rule path when the panel otherwise matches. Codex themes can change its input background: `#302d2a` is the reference color, not a guarantee for every theme. If the effect disappears after changing a CLI theme, recheck its background or rule pair before adjusting the shader constants.
 
-A narrow scratch pass detects either kind of ruled panel once per screen row. Text and the horizontal rules retain their colors; matching background pixels between the rules receive the effect.
+Two narrow scratch passes measure the patterned blocks per screen row. The ruled-panel pass samples several columns per row, pairs a top and bottom rule only when their matching flat span is wide enough, and stores each rule's horizontal extent, so a rule pair may span only part of the pane (for example beside a docked sidebar). The user-message pass recognizes rows of the theme's user-message background and measures their left and right edges while bridging text glyphs inside the line. Text, the rules, and regions outside those extents keep their colors; matching background pixels receive the effect.
 
 ![Shared shader preview showing colored and Claude-style ruled input panels](assets/yorha-claude-preview.png)
 
-These are visual heuristics, not application-aware input detection. Other regions with the same color or pair of rules can match. Ruled panels must be within the bottom 320 physical pixels, with borders 12–192 physical pixels apart; large multiline inputs or different UI styles may not match. Codex and Claude were previewed in Kitty and confirmed by the author in their terminal apps; the pi TUI input panel was verified with pi 1.0.4 on Kitty 0.49.2; Gemini has not been validated. Transparent windows and the light theme are not supported. The shader does not move or resize the application's input field.
+These are visual heuristics, not application-aware input detection. Other regions with the same color or pair of rules can match. Ruled panels must be within the bottom 320 physical pixels, with borders 12–192 physical pixels apart; panels narrowed by a docked sidebar are supported, while large multiline inputs or different UI styles may not match. Codex and Claude were previewed in Kitty and confirmed by the author in their terminal apps; the pi TUI input panel was verified with pi 1.0.4 on Kitty 0.49.2; Gemini has not been validated. Transparent windows and the light theme are not supported. The shader does not move or resize the application's input field.
 
-Adjust `INTENSITY` (default `0.6`), `SPEED` (default `1.0`), `PARTICLE_DENSITY` (default `0.28`), `SPARKLE_BRIGHTNESS` (default `0.12`), or `INPUT_RGB` in `shaders/yorha-input.slang`, then reload. Set `DETECT_RULED_PANELS` to `false` in `shaders/yorha-panel-mask.slang` to disable ruled-panel detection, or `DETECT_TINTED_RULES` to `false` to keep only neutral gray rules. For a static effect, set `SPEED` to `0.0` and set both `animation_step` entries to `0` in the pipeline.
+Adjust `INTENSITY` (default `0.6`), `SPEED` (default `1.0`), `PARTICLE_DENSITY` (default `0.28`), `SPARKLE_BRIGHTNESS` (default `0.12`), or `INPUT_RGB` in `shaders/yorha-input.slang`, then reload. The user-message treatment has its own `USER_RGB` (default `#3f2e1c`), `USER_INTENSITY` (default `0.8`), `USER_PARTICLE_DENSITY` (default `0.22`), `USER_SPARKLE_BRIGHTNESS` (default `0.12`), and `USER_CORNER_RADIUS` (default `18.0` physical pixels) in `shaders/yorha-input.slang`. Set `DETECT_RULED_PANELS` to `false` in `shaders/yorha-panel-mask.slang` to disable ruled-panel detection, or `DETECT_TINTED_RULES` to `false` to keep only neutral gray rules; set `DETECT_USER_MESSAGES` to `false` in `shaders/yorha-user-mask.slang` to disable user-message rounding. For a static effect, set `SPEED` to `0.0` and set every `animation_step` entry to `0` in the pipeline.
 
 For a sparklier look, try `INTENSITY = 1.0`, `PARTICLE_DENSITY = 0.55`, and `SPARKLE_BRIGHTNESS = 0.25`. The density and brightness settings affect particles; intensity also brightens the flowing light. Edit the installed shader, then reload Kitty.
 
@@ -212,7 +215,7 @@ This only supplies the prompt. Autosuggestions, syntax highlighting, aliases, an
 
 ## Optional: the matching pi harness theme
 
-[pi](https://pi.dev) builds its default `system` theme from the terminal palette, so NieR's muted ANSI magenta becomes pi's violet accents: the footer's model label, inline code, syntax types, and the input-box border that tracks the thinking level. `pi/nier.json` keeps the palette pi generates for this theme and moves only those tokens to the dark theme's amber accents. The `system` theme is untouched if you skip it.
+[pi](https://pi.dev) builds its default `system` theme from the terminal palette, so NieR's muted ANSI magenta becomes pi's violet accents: the footer's model label, inline code, syntax types, and the input-box border that tracks the thinking level. `pi/nier.json` keeps the palette pi generates for this theme, moves the accent tokens to the dark theme's amber accents, and gives user messages a warm bronze panel with brighter parchment text so your own turns stand out from assistant output. The `system` theme is untouched if you skip it.
 
 From this repository's directory:
 
@@ -267,7 +270,7 @@ To update, run `git pull --ff-only` in your clone, back up the installed files w
 
 If you use the shader version, also repeat the shader's backup and copy commands. Preserve any custom shader constants before updating: copying the supplied shaders restores their defaults.
 
-To return to the clean dark theme, remove only `include yorha-input.conf` and reload Kitty. Keep `include nier.conf`. Once the effect is disabled, you may delete `yorha-input.conf`, `shaders/yorha-input.pipeline`, `shaders/yorha-input.slang`, and `shaders/yorha-panel-mask.slang` from the Kitty configuration directory.
+To return to the clean dark theme, remove only `include yorha-input.conf` and reload Kitty. Keep `include nier.conf`. Once the effect is disabled, you may delete `yorha-input.conf`, `shaders/yorha-input.pipeline`, `shaders/yorha-input.slang`, `shaders/yorha-panel-mask.slang`, and `shaders/yorha-user-mask.slang` from the Kitty configuration directory.
 
 To remove a theme, remove its include line from `kitty.conf`, remove any font or appearance overrides you added, then reload Kitty. Delete the installed theme file only after removing its include. If it replaced a pre-existing file, restore that file from your backup instead.
 

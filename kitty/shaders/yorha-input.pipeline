@@ -1,13 +1,22 @@
 # Keep the ambient treatment visible, including when focus changes.
-textures a
+textures a b
 
-# A small scratch column stores one panel mask value per screen row.
+# A small scratch column stores one ruled-panel mask value per screen row.
 startgroup
     viewport_size 0.01 1
     animation_stop never
     animation_step 50
     shaders yorha-panel-mask
     output_texture a
+endgroup
+
+# A second scratch column stores user-message block bounds for rounded corners.
+startgroup
+    viewport_size 0.01 1
+    animation_stop never
+    animation_step 50
+    shaders yorha-user-mask
+    output_texture b
 endgroup
 
 startgroup
